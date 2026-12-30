@@ -197,7 +197,4 @@ Copy-Item -Recurse .\executor-supervisor-debate "$HOME\.dsh\skills\"
 
 本仓库采用 [MIT + No Capture License (MITNC-1.1)](LICENSE) © 2026 RyelinSCW。
 
-- `NC` 指 **No Capture**，不是 NonCommercial；对非 Excluded Party，商业使用、fork 和再分发仍然允许。
-- 该许可证属于 **source-available**，并非 OSI 认可的开源代码许可证；GitHub 会将其显示为 `Other`。
 - 许可证正文取自 [the-shop/mitnc v1.1](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)，仅将版权人替换为 `RyelinSCW`。
-- 许可证不构成法律意见。
