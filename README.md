@@ -145,4 +145,6 @@ Copy-Item -Recurse .\executor-supervisor-debate "$HOME\.dsh\skills\"
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 RyelinSCW
+[MIT-NC](LICENSE) © 2026 RyelinSCW
+
+本仓库采用 **MIT-NC（MIT + 非商业限制）**：仅允许非商业用途；商业使用需事先获得版权持有人的书面许可。MIT-NC 并非 OSI 认可的开放源代码许可证，属于 source-available 许可证。
