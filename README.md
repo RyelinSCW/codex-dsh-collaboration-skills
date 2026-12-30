@@ -1,6 +1,7 @@
 # Codex × DSH Collaboration Skills
 
 > 本份README由Deepseek生成，skill的编写由Deepseek-v4.1-flash-1214与gpt-6.3-astra, gpt-6.1-terra等LLM合作完成。本套skill的运转需要依赖于dsh-peer插件。
+> 本技能主要是开发者个人使用，所以没有刻意设计比较好的接口，来增加使用上的自由度。如果有需要使用，建议先借助AI Agent阅读本份技能的主体内容，再按照自己的实际需要以及客观环境配置，进行相应的修改。
 
 面向 Codex 与 DeepSeek Harness（DSH）的 Agent Skills 集合，包含两个可独立使用、也可组合使用的技能。它们想解决的不是单次问答，而是**把多个 AI 角色组织起来，围绕同一份交付物执行、独立复核、交替修改，直到收敛**。
 
