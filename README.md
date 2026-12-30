@@ -5,22 +5,9 @@
 - **`codex-dsh-collaboration`**：Codex 与 DSH 双端任务拆分、分工、证据与同版验收。
 - **`executor-supervisor-debate`**：由 DSH Assistant 主调度，组织 Executor、Supervisor 与誊写监督交替复核。
 
-> 本仓库只包含技能说明、参考手册、模板和辅助脚本，不包含 Codex / DSH 宿主本身，也不包含账号令牌、API Key 或私人会话数据。
-
 **English overview:** Two Agent Skills for (1) cross-harness collaboration between Codex and DeepSeek Harness (DSH), and (2) a DSH-led Executor / Supervisor / Scribe review loop with version binding, mechanical gates, and explicit routing constraints. Each skill is self-contained under its own directory; see its `SKILL.md` and `references/` for the full operating protocol.
 
 ## 包含的技能
-
-### `codex-dsh-collaboration`
-
-[技能入口](codex-dsh-collaboration/SKILL.md)
-
-用于在 Codex 侧 Assistant（C）与 DSH 侧 Assistant（D）之间拆分科研、编程和写作任务，并由独立 Supervisor 复核：
-
-- 支持推理（I）、实做（II）、写作（III）三种协作模式，按模式分配执行者与独立复核者。
-- 强调先只读回读、再放写权的派工顺序，以及单写者、串行交接和可找到的持续正文。
-- 以实际 SHA-256 绑定文件版本，验收记录与用户正文分离；提供可选的 `coordinator_guard.py` 误写提醒示例（默认不启用，不是安全边界）。
-- 包含路由、派工、交付、恢复等分角色手册，以及 rollout 路由检查、DSH 错误元数据提取等只读辅助脚本。
 
 ### `executor-supervisor-debate`
 
@@ -32,6 +19,17 @@
 - 默认由 Codex 侧承担 Supervisor / Scribe，经 DSH 宿主的 `peer_*` 工具和 `codex-desktop` 适配器通信；仅在有明确证据表明 Codex 额度耗尽时，才允许 D 启动本地补位实例。
 - 覆盖 Markdown / 纯文本交付物（模式 A，正文与讨论同文件）和 `.tex` 等非 Markdown 交付物（模式 B，独立 `.review.md`）。
 - 提供版本核对（`version_id.ps1`）、契约检查（`check_contract.ps1`）和待办派生（`derive_pending.ps1`），配合 `.esd/` 台账、早停、机械门与 F 誊写留痕。
+
+### `codex-dsh-collaboration`
+
+[技能入口](codex-dsh-collaboration/SKILL.md)
+
+executor-supervisor-debate技能的进阶版本，用于在 Codex 侧 Assistant（C）与 DSH 侧 Assistant（D）之间拆分科研、编程和写作任务，并由独立 Supervisor 复核：
+
+- 支持推理（I）、实做（II）、写作（III）三种协作模式，按模式分配执行者与独立复核者。
+- 强调先只读回读、再放写权的派工顺序，以及单写者、串行交接和可找到的持续正文。
+- 以实际 SHA-256 绑定文件版本，验收记录与用户正文分离；提供可选的 `coordinator_guard.py` 误写提醒示例（默认不启用，不是安全边界）。
+- 包含路由、派工、交付、恢复等分角色手册，以及 rollout 路由检查、DSH 错误元数据提取等只读辅助脚本。
 
 ## 仓库结构
 
