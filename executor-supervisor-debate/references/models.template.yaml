@@ -1,0 +1,177 @@
+# =============================================================================
+# Executor / Supervisor 讨论协议 —— 角色、通道、路由与模型默认值
+# =============================================================================
+# 本文件只放可调默认值；D 记录请求和可见返回，实际生效值须独立证据：
+#   - DSH E / 本地补位 subagent：list_subagent_models 与 subagent/list_agents 返回；
+#   - Codex S / Scribe：peer_status 的 adapters 与 peer_ask/peer_send 返回的
+#     thread/reply 元数据可能仅为请求回显，不能证明实际生效。
+# 任何具体 thread_id、session_id、本机账号、绝对路径都不得写进本文件；
+# 每次任务分别记录请求、返回及独立可证实的实际值；模型/档位实际值未知不阻塞，
+# 但 READY 的 reply.meta.sessionId 非空且等于 thread.remoteSessionId 仍是会话硬门。
+#
+# 路由总则（完整语义见 references/protocol.md §0.3）：
+#   1. Supervisor 与 Scribe 默认固定走 codex-desktop（不得自动改用 headless codex）；
+#      HELLO peer_ask 必须显式传 harness=codex-desktop、model=gpt-6.1-sol、
+#      reasoning_effort=high；READY 必须 reply.meta.sessionId 非空且等于
+#      thread.remoteSessionId，再记录请求与返回字段；实际值无法独立核实时记未知。
+#   2. 仅当有明确证据表明 Codex 无剩余额度（耗尽/配额不足）时，D 才可直接用
+#      DSH subagent 起本地补位：provider=linkapi、model=gpt-6.1-terra、
+#      reasoning_effort=high。仅有 429 或限流、超时、空 wait、一般 adapter-failed、
+#      模型/档位不匹配或未知错误均不得触发本地补位，只能续读或停报。
+#   3. 本地补位仍守独立审、唯一写者、旧 Codex 线程终态/无在途、旧线程不再
+#      续用、版本与写权安全；本地路线不套 peer_*、thread_id、native_session_id
+#      或四核，其身份/终态以 DSH 实际可读证据为准。
+#   4. 本地补位实例的不稳定处置沿用角色手册的连续三次预警：同轮中断打回同一
+#      本地实例；连续三次异常中断后须确认旧实例已停写且写权唯一，任一不明即停报；确认后换实例并改为 iop-model/glm-5.3、high。
+# =============================================================================
+
+schema_version: 3
+
+dispatch:
+  entry: dsh_assistant        # 唯一入口；不把 Codex/其他 Assistant 当入口
+  owner_role: assistant       # D 负责调度、台账、机械门、誊写与向用户交付
+  reverse_dispatch: false     # S/Scribe 不得反向调度/召唤 D 或其他 Assistant
+  auto_wake: false            # 不依赖已结束会话自动唤醒；每回合由 D 主动发信
+
+channel:
+  transport: dsh_peer_tools   # 默认 Codex 路线由 D 使用宿主真实提供的 peer_* 工具
+  tools: [peer_status, peer_ask, peer_send, peer_wait, peer_thread]
+  hello_via: peer_ask         # 仅建线程；HELLO 不修改工作文件
+  work_via: peer_send         # 正式工作只发到已登记线程，一请求只发一次
+  wait_via: peer_wait         # 超时只续读；after 用 next_cursor
+  inspect_via: peer_thread    # get 审计全线程；list 只按标题找回 HELLO 线程；close 慎用
+  context_required: [cwd, files, resume]
+  heartbeat: none             # 无自动唤醒；不承诺后台通知
+  reply_budget_seconds: 3600  # 默认最高等待预算；到点仍挂起就停报用户，不重发
+  wait_slice_seconds: 300     # peer_wait 单次 wait_seconds 上限；可更小
+
+# --- 监督路由（Supervisor 与 Scribe 共用） -----------------------------------
+# 本条只是默认值/判据索引；证据字段、起步/中途切换与禁止事项以 protocol §0.3 为准。
+supervision_routing:
+  default:
+    side: codex
+    harness: codex-desktop           # 默认固定；不得自动改用 headless codex
+    auto_fallback_to_codex: false
+    transport: peer
+    hello_via: peer_ask             # peer_send 不能逐次覆盖 model/effort
+    ready_session_identity: "reply.meta.sessionId nonempty AND == thread.remoteSessionId"
+    failure_evidence_fields: [peer_ask_error_text, thread.lastError, meta.code, thread_id, remoteSessionId, harness, command, version, time]
+    model: gpt-6.1-sol
+    reasoning_effort: high
+    request_echo_fields: [reply.meta.model, reply.meta.reasoning_effort, thread.model, thread.reasoning_effort]
+    actual_route: independently_verified_or_unknown
+    on_confirmed_mismatch_or_rejection: stop-report   # 实际值无独立证据时记未知并继续
+  local_fallback:
+    trigger: explicit_codex_quota_exhausted_evidence_only
+    created_by: dsh_assistant_only
+    transport: dsh_subagent
+    user_ruling_required: false     # 明确额度耗尽证据成立时 D 可直接发起
+    supervisor:
+      provider: linkapi
+      model: gpt-6.1-terra
+      reasoning_effort: high
+      independent: true             # 不得由 D 自任或 D 自审代替
+    scribe:
+      provider: linkapi
+      model: gpt-6.1-terra
+      reasoning_effort: high
+      fresh_per_f: true
+      read_only: true
+    not_quota_without_exhaustion_evidence: [rate_limit, http_429, timeout, empty_wait, adapter_failed, adapter_unavailable, model_or_effort_mismatch, empty_reply, context_length, file_or_permission_error, unknown]
+    mid_switch_preconditions: [old_turn_native_terminal, no_inflight_write, current_version_measured, single_writer]
+    old_thread_state: QUOTA-HANDED-OVER
+    no_peer_required: true          # 本地路线不依赖 peer_*、thread_id、native_session_id、四核
+    instability:
+      same_round_interruption: send_back_same_local_subagent
+      switch_after_consecutive_abnormal_interruptions: 3
+      replacement:
+        provider: iop-model
+        model: glm-5.3              # 运行前核实可用性
+        reasoning_effort: high
+      replacement_temporary: true   # 除用户判定上下文过载外，S 下一讨论轮或 Scribe 同一 F 的下一次复送先试原实例（新 F 须新建）
+      overload_deprecation: user_decision_only
+
+# --- 角色与模型偏好 ----------------------------------------------------------
+roles:
+  # DSH 侧执行者：E 只在本机 DSH 工作，不调用 peer_*、不接触 Codex。
+  # 标准配置：D 在首次建文档时用一次 subagent（按本链选模型）；同一文档后续只
+  # send_message 续接。链中的 provider/model 须在 list_subagent_models 中实际
+  # 可见才用；整链不可用或用户指定其他模型时，按 D 手册处理并记台账。
+  # 兼任配置（D 本人就是 E）：本段不生效，D 使用自身会话运行时。
+  executor:
+    side: dsh
+    transport: dsh_subagent
+    reasoning_effort: high
+    chain:
+      - provider: iop-model
+        model: deepseek-v4.1-flash
+      - provider: iop-model
+        model: glm-5.3-flash
+      - provider: iop-model
+        model: glm-5.3
+
+  # 默认 Codex 侧 Supervisor：固定通道线程，负责独立复核、直接修改、讨论区块
+  # 与回信；HELLO 显式传 model/effort。default 与 roles.supervisor 的值须一致。
+  # 默认 harness 固定 codex-desktop；仅按 peer_status 核其 available。不可用或启动
+  # 失败时按 references/codex-desktop-smoke.md 留证停报，不得自动改用 headless codex
+  # 或别的 harness，也不得当作额度耗尽。额度耗尽时按 protocol §0.3 用本地补位。
+  supervisor:
+    side: codex
+    transport: peer
+    harness_preference: [codex-desktop]
+    model: gpt-6.1-sol
+    reasoning_effort: high
+    local_fallback_ref: "references/protocol.md §0.3"
+
+  # 默认 Codex 侧 Scribe：每次正文誊写（每个 F 周期）新建线程，不复用 S 或上
+  # 次 Scribe；同一 F 内复送复用本线程。额度耗尽时按 protocol §0.3 换成本地只读
+  # subagent（每个 F 新建）；仍只读，不得改文件。
+  scribe:
+    side: codex
+    transport: peer
+    harness_preference: [codex-desktop]
+    model: gpt-6.1-sol
+    reasoning_effort: high
+    local_fallback_ref: "references/protocol.md §0.3"
+
+# --- 永不自动使用 ------------------------------------------------------------
+# 不按历史线程列表猜一个可用线程；不把交互式桌面会话/其他 Assistant 当无人值守
+# 角色；不使用未在本任务台账登记的线程。需要别的模型时先问用户。
+excluded:
+  - what: "peer_status.threads 里的历史线程（含未登记的旧 Codex 线程）"
+    reason: "历史记录不是本任务角色；只能使用台账登记的 thread_id"
+  - what: "未经 references/protocol.md §0.3 明确额度耗尽证据的 DSH 本地 Supervisor / Scribe subagent"
+    reason: "默认监督路由是 Codex；本地补位只在额度耗尽证据成立时由 D 发起"
+  - what: "旧版远端代理路由或从旧会话自动唤醒的角色"
+    reason: "默认只走 DSH peer_* 与 §0.3 的本地 subagent；不反向调度、不自动唤醒"
+  - what: "仅有 429/限流、timeout、空 wait、一般 adapter-failed、模型/档位不匹配或未知错误触发的本地切换"
+    reason: "这些不是额度耗尽证据；按通道续读或停报用户"
+  - what: "D 自任或 D 自审冒充本地 Supervisor；本地 Scribe 改文件；两路并发或回切 QUOTA-HANDED-OVER 旧线程"
+    reason: "独立审、只读、单写者与旧线程不再续用是硬约束"
+  - what: "自动改用 headless codex（或别的 harness）作为后备"
+    reason: "默认固定 codex-desktop；不可用或启动失败按 smoke 留证停报，不自动换 harness"
+  - what: "把 Desktop Recents 或 rollout 文件出现当作回信、READY 通过或成功证据"
+    reason: "只认 peer 工具返回与线程/消息；rollout 仅可作失败诊断旁证"
+  - what: "跳过 READY 的 sessionId 一致硬门，或以 model/effort 记未知为由跳过会话身份检查"
+    reason: "READY 必须 reply.meta.sessionId 非空且等于 thread.remoteSessionId；否则 SESSION-* 阻塞"
+  - what: "未获用户裁决新建线程/重发旧 REQUEST-ID；或重建后沿用旧 sessionId"
+    reason: "仅 §6.4 条件+裁决+安全四项可重建；新线程必须有非空、彼此一致且不同于旧值的新 sessionId"
+
+# --- 文档级覆盖（默认全空） --------------------------------------------------
+# 只有用户明确要求某文档专用偏好时才填；不要为了“试模型”临时改。
+# 示例（仅示意结构，真实使用时写真实可用值）：
+# overrides:
+#   report.md:
+#     supervisor: { model: gpt-6.1-sol, reasoning_effort: high }
+overrides: {}
+
+# --- 协议常量 ----------------------------------------------------------------
+protocol:
+  max_round: 5                  # 讨论轮次上限；R1 由 S 起手；到顶停报用户
+  max_pushback_per_item: 5      # 同一轮/同一条目结构或门禁补正最多 5 次
+  early_stop: true              # S 零新条目零改动 + 待办空 + 验证摘要≥3项 + E 书面接受
+  scribe_max_round: 5           # 一次誊写送检总轮数上限；同一 P 也最多 5 轮
+  max_dispatch_input: 272000    # 单条派活/请求正文上限；给路径与版本，不粘贴全文
+  version_algorithm: sha256-manifest-v1
+  bodyhash_independent: true    # 通道 VERSION-ID 与 .bodyhash 两套账，不可互代
+  require_strict_work: true     # 新任务一律 -StrictWork；旧文档是否沿用由用户定

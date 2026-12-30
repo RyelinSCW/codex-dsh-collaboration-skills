@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex 与 DSH 协作"
+  short_description: "按推理、执行和写作分派跨端任务，核对模型、证据与同版验收"
+  default_prompt: "请使用 $codex-dsh-collaboration 拆分任务，安排执行与复核，并报告未决问题。"

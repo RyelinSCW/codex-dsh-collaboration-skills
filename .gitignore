@@ -1,0 +1,8 @@
+# 技能运行期产物与本地调试文件
+.esd/
+*.bodyhash
+debug.log
+
+# Python
+__pycache__/
+*.py[cod]
